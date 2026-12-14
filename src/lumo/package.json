@@ -1,0 +1,83 @@
+{
+  "name": "lumo",
+  "author": "Community",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "pebble": {
+    "displayName": "Lumo",
+    "uuid": "0f8abbb9-2a0a-4e1a-9da7-42a48fd43dea",
+    "sdkVersion": "3",
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "lumo-api.proton.me"
+          ]
+        },
+        "reason": "To send your questions to Proton's Lumo API and get its answers",
+        "required": true
+      }
+    ],
+    "plugin": {
+      "description": "Ask Lumo, Proton's private AI assistant, using your own Lumo API key. Choose Lumo as a ring gesture's destination to send voice notes straight to Lumo, and see its answer in the Pebble app. Add your API key in settings.",
+      "script": "src/plugin/index.js",
+      "sources": [
+        {
+          "category": "agent",
+          "items": [
+            "configured"
+          ],
+          "properties": {
+            "name": [
+              "shortText"
+            ],
+            "configured": [
+              "boolean",
+              "shortText"
+            ]
+          },
+          "supportsMultiple": false,
+          "callerPermissions": [],
+          "suggestedRefreshIntervalSec": 60
+        }
+      ],
+      "actions": [
+        {
+          "name": "send_to_agent",
+          "description": "Ask Lumo, Proton's private AI assistant, and return its answer. Use when the user says \"ask Lumo …\" or \"tell Lumo …\". Put only the question or request in message, without the words \"ask Lumo\". Set chat_id to \"new\" when the user asks to start a new conversation; otherwise omit it.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The question or request for Lumo.",
+                "minLength": 1,
+                "maxLength": 8000
+              },
+              "chat_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "\"new\" to start a fresh conversation; omit to continue the recent one."
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "destructive": false,
+          "requiresConfirmation": false,
+          "callerPermissions": []
+        }
+      ]
+    },
+    "configPage": "src/config.html",
+    "projectType": "plugin"
+  }
+}

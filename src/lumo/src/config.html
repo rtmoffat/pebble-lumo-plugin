@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lumo</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 16px -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    h2 { font-size: 17px; margin: 28px 0 4px; }
+    p { line-height: 1.45; }
+    label { display: block; font-size: 14px; font-weight: 650; margin: 20px 0 6px; }
+    label.check { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 15px; }
+    input[type=password], input[type=text], select, textarea {
+      box-sizing: border-box; width: 100%; padding: 11px 12px; font: inherit; font-size: 15px;
+      border: 1px solid rgba(128,128,128,.45); border-radius: 8px; background: transparent; color: inherit;
+    }
+    textarea { min-height: 96px; resize: vertical; }
+    input[type=checkbox] { width: 20px; height: 20px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+    button { padding: 11px 16px; border: 0; border-radius: 8px; font-size: 15px; background: #6d4aff; color: white; }
+    button.secondary { background: rgba(128,128,128,.2); color: inherit; }
+    button:disabled { opacity: .55; }
+    #status { margin-top: 16px; padding: 11px 12px; border-radius: 8px; background: rgba(128,128,128,.15); font-size: 14px; line-height: 1.4; }
+    .hint { opacity: .72; font-size: 13px; margin: 6px 0 0; }
+    ol { padding-left: 22px; line-height: 1.5; }
+    #blocked { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: #fdecc8; color: #5c3d00; font-size: 14px; line-height: 1.45; }
+    #blocked strong { display: block; }
+  </style>
+</head>
+<body>
+  <p id="blocked" role="alert" hidden></p>
+  <h1>Lumo</h1>
+  <p>Send your Index 01 voice notes to Lumo, Proton's private AI assistant, and see its answers in the Pebble app.</p>
+
+  <ol>
+    <li>You need a Proton plan with Lumo API access (such as Lumo Ultra) and API credits.</li>
+    <li>Tap <strong>Open Lumo</strong>, sign in, and go to <strong>API → Manage keys</strong>. Create a key and copy it. Lumo shows it only once.</li>
+    <li>Paste it below and tap <strong>Save &amp; test</strong>.</li>
+  </ol>
+  <button id="openLumo" class="secondary" type="button">Open Lumo</button>
+
+  <label for="key">API key</label>
+  <input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
+  <p class="hint">Kept in this plugin's private, encrypted storage on this phone. Leave it blank later to keep the saved key.</p>
+
+  <label for="model">Model</label>
+  <select id="model">
+    <option value="lumo-lite">Lumo Lite (fastest, recommended)</option>
+    <option value="lumo-max">Lumo Max (smarter, slower)</option>
+    <option value="custom">Other model ID…</option>
+  </select>
+  <input id="customModel" type="text" placeholder="Model ID" autocomplete="off" autocapitalize="none" spellcheck="false" hidden style="margin-top:8px">
+  <p class="hint">The Pebble app gives each answer about 20 seconds. If Lumo Max times out, switch back to Lumo Lite.</p>
+
+  <label for="instructions">Your instructions (optional)</label>
+  <textarea id="instructions" maxlength="2000" placeholder="For example: I'm a nurse in Toronto. Use metric units."></textarea>
+  <p class="hint">Added to every question. Lumo is already told to answer briefly, in plain text.</p>
+
+  <label class="check"><input id="memory" type="checkbox" checked> Remember the conversation for 10 minutes</label>
+  <p class="hint">Follow-up questions include your last few exchanges. Say "start a new conversation" or tap Forget to clear it.</p>
+
+  <div class="buttons">
+    <button id="save" type="button">Save &amp; test</button>
+    <button id="forget" class="secondary" type="button">Forget conversation</button>
+    <button id="unlink" class="secondary" type="button">Remove key</button>
+  </div>
+  <div id="status">Starting the Lumo plugin…</div>
+
+  <h2>Use it with your ring</h2>
+  <p class="hint">In the Pebble app's Index settings, set a recording gesture (hold, or click-then-hold) to send to <strong>Lumo</strong>. The transcript goes to Lumo and its answer appears with the recording.</p>
+
+  <script>
+    var keyInput = document.getElementById('key');
+    var modelSelect = document.getElementById('model');
+    var customModel = document.getElementById('customModel');
+    var instructions = document.getElementById('instructions');
+    var memory = document.getElementById('memory');
+    var saveButton = document.getElementById('save');
+    var forgetButton = document.getElementById('forget');
+    var unlinkButton = document.getElementById('unlink');
+    var statusElement = document.getElementById('status');
+    var PRESETS = ['lumo-lite', 'lumo-max'];
+
+    document.getElementById('openLumo').onclick = function () {
+      if (typeof Pebble.openUrl === 'function') Pebble.openUrl('https://lumo.proton.me/').catch(function () {});
+    };
+
+    function send(message) { return Pebble.sendMessage('plugin', message); }
+    function setBusy(busy) { saveButton.disabled = forgetButton.disabled = unlinkButton.disabled = busy; }
+    function syncCustom() { customModel.hidden = modelSelect.value !== 'custom'; }
+    modelSelect.onchange = syncCustom;
+
+    function chosenModel() {
+      return modelSelect.value === 'custom' ? customModel.value.trim() : modelSelect.value;
+    }
+
+    function showState(state) {
+      if (PRESETS.indexOf(state.model) >= 0) {
+        modelSelect.value = state.model;
+      } else {
+        modelSelect.value = 'custom';
+        customModel.value = state.model || '';
+      }
+      syncCustom();
+      instructions.value = state.instructions || '';
+      memory.checked = state.memory !== false;
+      keyInput.value = '';
+      keyInput.placeholder = state.configured ? 'Key saved on this phone' : 'Paste your Lumo API key';
+      statusElement.textContent = state.configured ? 'Lumo is connected (' + state.model + ').' : 'Lumo is not connected yet.';
+    }
+
+    saveButton.onclick = async function () {
+      setBusy(true);
+      statusElement.textContent = 'Testing your key with Lumo…';
+      try {
+        var result = await send({
+          type: 'save', apiKey: keyInput.value, model: chosenModel(),
+          instructions: instructions.value, memory: memory.checked,
+        });
+        if (result.error) { statusElement.textContent = result.error; return; }
+        showState(result);
+        statusElement.textContent = 'Saved. Lumo answered "' + (result.checked || 'OK') + '". You can close this page.';
+      } catch (error) {
+        statusElement.textContent = 'Could not contact the Lumo plugin. Try reopening this page.';
+      } finally {
+        keyInput.value = '';
+        setBusy(false);
+      }
+    };
+
+    forgetButton.onclick = async function () {
+      setBusy(true);
+      try { await send({ type: 'forget' }); statusElement.textContent = 'Conversation forgotten.'; }
+      catch (error) { statusElement.textContent = 'Could not contact the Lumo plugin. Try reopening this page.'; }
+      finally { setBusy(false); }
+    };
+
+    unlinkButton.onclick = async function () {
+      setBusy(true);
+      try { showState(await send({ type: 'disconnect' })); statusElement.textContent = 'Key removed from this phone.'; }
+      catch (error) { statusElement.textContent = 'Could not remove the key. Try reopening this page.'; }
+      finally { setBusy(false); }
+    };
+
+    function showBlocked(blocked) {
+      var banner = document.getElementById('blocked');
+      var title = document.createElement('strong');
+      title.textContent = 'Lumo doesn\'t have permission to connect to ' + blocked.host + '.';
+      banner.replaceChildren(title, 'Go back to the Lumo plugin\'s page and turn on "Connect to ' + blocked.host + '" under Permissions.' +
+        (blocked.sure ? '' : ' If it\'s already on, check your internet connection.'));
+      banner.hidden = false;
+    }
+
+    Pebble.addEventListener('ready', async function (event) {
+      if (event.target !== 'plugin') return;
+      send({ type: 'reach' }).then(function (r) { if (r && r.blocked) showBlocked(r.blocked); }).catch(function () {});
+      showState(await send({ type: 'status' }));
+    });
+  </script>
+</body>
+</html>
